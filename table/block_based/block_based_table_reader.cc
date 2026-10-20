@@ -2181,6 +2181,55 @@ Status BlockBasedTable::ApproximateKeyAnchors(const ReadOptions& read_options,
   return Status::OK();
 }
 
+Status BlockBasedTable::ListIndexEntries(
+    const ReadOptions& read_options, std::vector<IndexEntryInfo>& entries) {
+  Status s = rep_->index_reader->CacheDependencies(
+      read_options, false /* pin */, nullptr /* prefetch_buffer */);
+  if (!s.ok()) {
+    return s;
+  }
+  IndexBlockIter iiter_on_stack;
+  auto iiter = NewIndexIterator(read_options, /*disable_prefix_seek=*/true,
+                                &iiter_on_stack, /*get_context=*/nullptr,
+                                /*lookup_context=*/nullptr);
+  std::unique_ptr<InternalIteratorBase<IndexValue>> iiter_unique_ptr;
+  if (iiter != &iiter_on_stack) {
+    iiter_unique_ptr.reset(iiter);
+  }
+  if (iiter == nullptr) {
+    return Status::Corruption("failed to create data block index iterator");
+  }
+  const bool key_includes_seq = rep_->index_key_includes_seq;
+  for (iiter->SeekToFirst(); iiter->Valid(); iiter->Next()) {
+    const BlockHandle& bh = iiter->value().handle;
+    Slice key = iiter->key();
+    Slice user_key = key_includes_seq ? ExtractUserKey(key) : key;
+    entries.push_back(
+        IndexEntryInfo{user_key.ToString(), bh.offset(), bh.size()});
+  }
+  return iiter->status();
+}
+
+Status BlockBasedTable::ScanDataBlock(
+    const ReadOptions& read_options, uint64_t offset, uint64_t size,
+    const std::function<void(const Slice&, const Slice&)>& fn) {
+  BlockHandle bh(offset, size);
+  DataBlockIter biter;
+  Status tmp_status;
+  NewDataBlockIterator<DataBlockIter>(
+      read_options, bh, &biter, /*type=*/BlockType::kData,
+      /*get_context=*/nullptr, /*lookup_context=*/nullptr,
+      /*prefetch_buffer=*/nullptr, /*for_compaction=*/false,
+      /*async_read=*/false, tmp_status, /*use_block_cache_for_lookup=*/true);
+  if (!biter.status().ok()) {
+    return biter.status();
+  }
+  for (biter.SeekToFirst(); biter.Valid(); biter.Next()) {
+    fn(biter.key(), biter.value());
+  }
+  return biter.status();
+}
+
 bool BlockBasedTable::TimestampMayMatch(const ReadOptions& read_options) const {
   if (read_options.timestamp != nullptr && !rep_->min_timestamp.empty()) {
     RecordTick(rep_->ioptions.stats, TIMESTAMP_FILTER_TABLE_CHECKED);

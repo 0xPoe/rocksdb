@@ -519,6 +519,60 @@ TEST_P(BlockBasedTableReaderTest, NewIterator) {
   ASSERT_OK(iter->status());
 }
 
+TEST_P(BlockBasedTableReaderTest, ListIndexEntriesAndScanDataBlock) {
+  if (udt_enabled_) {
+    ROCKSDB_GTEST_SKIP("The checks compare user keys without timestamps");
+    return;
+  }
+  Options options;
+  ReadOptions read_opts;
+  std::vector<std::pair<std::string, std::string>> kv =
+      BlockBasedTableReaderBaseTest::GenerateKVMap(
+          100 /* num_block */,
+          true /* mixed_with_human_readable_string_value */);
+
+  std::string table_name =
+      "BlockBasedTableReaderTest_ListIndexEntriesAndScanDataBlock" +
+      CompressionTypeToString(compression_type_);
+
+  ImmutableOptions ioptions(options);
+  CreateTable(table_name, ioptions, compression_type_, kv,
+              compression_parallel_threads_, compression_dict_bytes_);
+
+  std::unique_ptr<BlockBasedTable> table;
+  FileOptions foptions;
+  foptions.use_direct_reads = use_direct_reads_;
+  InternalKeyComparator comparator(options.comparator);
+  NewBlockBasedTableReader(foptions, ioptions, comparator, table_name, &table,
+                           true /* bool prefetch_index_and_filter_in_cache */,
+                           nullptr /* status */, persist_udt_);
+
+  std::vector<TableReader::IndexEntryInfo> entries;
+  ASSERT_OK(table->ListIndexEntries(read_opts, entries));
+  ASSERT_GT(entries.size(), size_t{1});
+
+  // The listed blocks, read in order, give all the entries of the table, and
+  // the index key of a block is not less than the last user key in it.
+  size_t next = 0;
+  for (const auto& entry : entries) {
+    std::string last_user_key;
+    ASSERT_OK(table->ScanDataBlock(
+        read_opts, entry.offset, entry.size,
+        [&](const Slice& key, const Slice& value) {
+          if (next == kv.size()) {
+            ADD_FAILURE() << "The blocks hold more entries than the table";
+            return;
+          }
+          EXPECT_EQ(key.ToString(), kv[next].first);
+          EXPECT_EQ(value.ToString(), kv[next].second);
+          last_user_key = ExtractUserKey(key).ToString();
+          next++;
+        }));
+    EXPECT_LE(options.comparator->Compare(last_user_key, entry.user_key), 0);
+  }
+  ASSERT_EQ(next, kv.size());
+}
+
 class ChargeTableReaderTest
     : public BlockBasedTableReaderBaseTest,
       public testing::WithParamInterface<

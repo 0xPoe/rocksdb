@@ -182,6 +182,13 @@ class BlockBasedTable : public TableReader {
   Status ApproximateKeyAnchors(const ReadOptions& read_options,
                                std::vector<Anchor>& anchors) override;
 
+  Status ListIndexEntries(const ReadOptions& read_options,
+                          std::vector<IndexEntryInfo>& entries) override;
+
+  Status ScanDataBlock(
+      const ReadOptions& read_options, uint64_t offset, uint64_t size,
+      const std::function<void(const Slice&, const Slice&)>& fn) override;
+
   bool TEST_BlockInCache(const BlockHandle& handle) const;
 
   // Returns true if the block for the specified key is in cache.

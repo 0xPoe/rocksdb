@@ -8,6 +8,7 @@
 // found in the LICENSE file. See the AUTHORS file for names of contributors.
 
 #pragma once
+#include <functional>
 #include <memory>
 
 #include "db/range_tombstone_fragmenter.h"
@@ -107,6 +108,28 @@ class TableReader {
   virtual Status ApproximateKeyAnchors(const ReadOptions& /*read_options*/,
                                        std::vector<Anchor>& /*anchors*/) {
     return Status::NotSupported("ApproximateKeyAnchors() not supported.");
+  }
+
+  // One entry per data block: the user key part of its index key (an upper
+  // bound of the block's last key) and the block's location in the file.
+  struct IndexEntryInfo {
+    std::string user_key;
+    uint64_t offset;
+    uint64_t size;
+  };
+
+  // Lists the data block index of the table. Only the index is read.
+  virtual Status ListIndexEntries(const ReadOptions& /*read_options*/,
+                                  std::vector<IndexEntryInfo>& /*entries*/) {
+    return Status::NotSupported("ListIndexEntries() not supported.");
+  }
+
+  // Reads one data block and passes each entry (internal key, value) to `fn`.
+  virtual Status ScanDataBlock(
+      const ReadOptions& /*read_options*/, uint64_t /*offset*/,
+      uint64_t /*size*/,
+      const std::function<void(const Slice&, const Slice&)>& /*fn*/) {
+    return Status::NotSupported("ScanDataBlock() not supported.");
   }
 
   // Set up the table for Compaction. Might change some parameters with

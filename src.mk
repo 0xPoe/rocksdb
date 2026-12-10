@@ -28,6 +28,7 @@ LIB_SOURCES =                                                   \
   db/blob/blob_log_writer.cc                                    \
   db/blob/blob_source.cc                                        \
   db/blob/prefetch_buffer_collection.cc                         \
+  db/block_sampler.cc                                           \
   db/builder.cc                                                 \
   db/c.cc                                                       \
   db/column_family.cc                                           \
@@ -456,6 +457,7 @@ TEST_MAIN_SOURCES =                                                     \
   db/blob/db_blob_compaction_test.cc                                    \
   db/blob/db_blob_corruption_test.cc                                    \
   db/blob/db_blob_index_test.cc                                         \
+  db/block_sampler_test.cc                                              \
   db/column_family_test.cc                                              \
   db/compact_files_test.cc                                              \
   db/compaction/clipping_iterator_test.cc                               \

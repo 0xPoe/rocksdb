@@ -1433,6 +1433,9 @@ slice_test: $(OBJ_DIR)/util/slice_test.o $(TEST_LIBRARY) $(LIBRARY)
 slice_transform_test: $(OBJ_DIR)/util/slice_transform_test.o $(TEST_LIBRARY) $(LIBRARY)
 	$(AM_LINK)
 
+block_sampler_test: $(OBJ_DIR)/db/block_sampler_test.o $(TEST_LIBRARY) $(LIBRARY)
+	$(AM_LINK)
+
 db_basic_test: $(OBJ_DIR)/db/db_basic_test.o $(TEST_LIBRARY) $(LIBRARY)
 	$(AM_LINK)
 
